@@ -3,17 +3,19 @@ name: Bannu Kariger APK Build
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Project
+      - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Extract Project ZIP
+        run: |
+          unzip -q project.zip -d extracted
+          ls extracted/project
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -25,19 +27,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
 
       - name: Install Dependencies
+        working-directory: extracted/project
         run: npm ci
 
-      - name: Build Website
+      - name: Build Web App
+        working-directory: extracted/project
         run: npm run build
 
       - name: Sync Android
+        working-directory: extracted/project
         run: npx cap sync android
 
       - name: Build APK
-        working-directory: android
+        working-directory: extracted/project/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -46,5 +50,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Bannu-Kariger-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/project/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
