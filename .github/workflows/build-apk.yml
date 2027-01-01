@@ -7,7 +7,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
 
     steps:
       - name: Checkout Repository
@@ -16,9 +15,20 @@ jobs:
       - name: Extract Project ZIP
         run: |
           unzip -q project.zip -d extracted
-          test -f extracted/project/package.json
-          test -f extracted/project/package-lock.json
-          test -f extracted/project/android/gradlew
+          PROJECT_DIR=$(find extracted -name package.json -not -path '*/node_modules/*' -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "package.json not found!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Project directory: $PROJECT_DIR"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -26,25 +36,25 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
       - name: Install Dependencies
-        working-directory: extracted/project
-        run: npm ci
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
       - name: Build Web App
-        working-directory: extracted/project
+        working-directory: ${{ env.PROJECT_DIR }}
         run: npm run build
 
       - name: Sync Android
-        working-directory: extracted/project
+        working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap sync android
 
       - name: Build APK
-        working-directory: extracted/project/android
+        working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -53,5 +63,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Bannu-Kariger-APK
-          path: extracted/project/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
